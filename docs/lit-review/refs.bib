@@ -1,0 +1,277 @@
+% =====================================================================
+% P041 literature review: starter bibliography
+% Every entry below was checked against a publisher, author or
+% conference page on 2 November 2026. Fields left out (DOI, pages)
+% could not be confirmed and should be added once you have the paper.
+% =====================================================================
+
+% ---------------------------------------------------------------------
+% Section 2: SSSP background
+% ---------------------------------------------------------------------
+
+@article{dijkstra1959,
+  author  = {Dijkstra, Edsger W.},
+  title   = {A note on two problems in connexion with graphs},
+  journal = {Numerische Mathematik},
+  volume  = {1},
+  pages   = {269--271},
+  year    = {1959},
+  doi     = {10.1007/BF01386390}
+}
+
+@article{meyer2003delta,
+  author  = {Meyer, Ulrich and Sanders, Peter},
+  title   = {{$\Delta$}-stepping: a parallelizable shortest path algorithm},
+  journal = {Journal of Algorithms},
+  volume  = {49},
+  number  = {1},
+  pages   = {114--152},
+  year    = {2003},
+  doi     = {10.1016/S0196-6774(03)00076-2}
+}
+
+@inproceedings{blelloch2016radius,
+  author    = {Blelloch, Guy E. and Gu, Yan and Sun, Yihan and Tangwongsan, Kanat},
+  title     = {Parallel Shortest Paths Using Radius Stepping},
+  booktitle = {Proceedings of the 28th ACM Symposium on Parallelism in Algorithms and Architectures (SPAA)},
+  year      = {2016},
+  note      = {Preprint: arXiv:1602.03881}
+}
+
+@inproceedings{dhulipala2017julienne,
+  author    = {Dhulipala, Laxman and Blelloch, Guy E. and Shun, Julian},
+  title     = {Julienne: A Framework for Parallel Graph Algorithms using Work-efficient Bucketing},
+  booktitle = {Proceedings of the 29th ACM Symposium on Parallelism in Algorithms and Architectures (SPAA)},
+  year      = {2017},
+  doi       = {10.1145/3087556.3087580}
+}
+
+% ---------------------------------------------------------------------
+% Section 3: SSSP on a single architecture (CPU or GPU)
+% ---------------------------------------------------------------------
+
+@misc{beamer2015gap,
+  author       = {Beamer, Scott and Asanovi{\'c}, Krste and Patterson, David},
+  title        = {The {GAP} Benchmark Suite},
+  howpublished = {arXiv:1508.03619},
+  year         = {2015}
+}
+
+@inproceedings{davidson2014sssp,
+  author    = {Davidson, Andrew and Baxter, Sean and Garland, Michael and Owens, John D.},
+  title     = {Work-Efficient Parallel {GPU} Methods for Single-Source Shortest Paths},
+  booktitle = {Proceedings of the IEEE International Parallel and Distributed Processing Symposium (IPDPS)},
+  year      = {2014}
+}
+
+@inproceedings{wang2016gunrock,
+  author    = {Wang, Yangzihao and Davidson, Andrew and Pan, Yuechao and Wu, Yuduo and Riffel, Andy and Owens, John D.},
+  title     = {Gunrock: A High-Performance Graph Processing Library on the {GPU}},
+  booktitle = {Proceedings of the 21st ACM SIGPLAN Symposium on Principles and Practice of Parallel Programming (PPoPP)},
+  year      = {2016},
+  doi       = {10.1145/2851141.2851145}
+}
+
+@inproceedings{wang2021adds,
+  author    = {Wang, Kai and Fussell, Don and Lin, Calvin},
+  title     = {A Fast Work-Efficient {SSSP} Algorithm for {GPUs}},
+  booktitle = {Proceedings of the 26th ACM SIGPLAN Symposium on Principles and Practice of Parallel Programming (PPoPP)},
+  year      = {2021}
+}
+
+@article{shi2018survey,
+  author  = {Shi, Xuanhua and Zheng, Zhigao and Zhou, Yongluan and Jin, Hai and He, Ligang and Liu, Bo and Hua, Qiang-Sheng},
+  title   = {Graph Processing on {GPUs}: A Survey},
+  journal = {ACM Computing Surveys},
+  volume  = {50},
+  number  = {6},
+  pages   = {81},
+  year    = {2018}
+}
+
+@inproceedings{lesnikov2016delta,
+  author    = {Lesnikov, Dmitry and Chernoskutov, Mikhail},
+  title     = {Performance analysis of {$\Delta$}-stepping algorithm on {CPU} and {GPU}},
+  booktitle = {Proceedings of the 47th International Youth School-Conference ``Modern Problems in Mathematics and its Applications''},
+  address   = {Yekaterinburg, Russia},
+  year      = {2016}
+}
+
+% ---------------------------------------------------------------------
+% Section 4: Work distribution on CPU-GPU platforms
+% ---------------------------------------------------------------------
+
+@inproceedings{hong2011hybrid,
+  author    = {Hong, Sungpack and Oguntebi, Tayo and Olukotun, Kunle},
+  title     = {Efficient Parallel Graph Exploration on Multi-Core {CPU} and {GPU}},
+  booktitle = {Proceedings of the International Conference on Parallel Architectures and Compilation Techniques (PACT)},
+  year      = {2011},
+  doi       = {10.1109/PACT.2011.14}
+}
+
+@inproceedings{gharaibeh2012totem,
+  author    = {Gharaibeh, Abdullah and Costa, Lauro Beltr{\~a}o and Santos-Neto, Elizeu and Ripeanu, Matei},
+  title     = {A Yoke of Oxen and a Thousand Chickens for Heavy Lifting Graph Processing},
+  booktitle = {Proceedings of the International Conference on Parallel Architectures and Compilation Techniques (PACT)},
+  year      = {2012}
+}
+
+@misc{gharaibeh2013hybrid,
+  author       = {Gharaibeh, Abdullah and Reza, Tahsin and Santos-Neto, Elizeu and Costa, Lauro Beltr{\~a}o and Sallinen, Scott and Ripeanu, Matei},
+  title        = {Efficient Large-Scale Graph Processing on Hybrid {CPU} and {GPU} Systems},
+  howpublished = {arXiv:1312.3018},
+  year         = {2013}
+}
+
+@inproceedings{heldens2016hygraph,
+  author    = {Heldens, Stijn and Varbanescu, Ana Lucia and Iosup, Alexandru},
+  title     = {Dynamic Load Balancing for High-Performance Graph Processing on Hybrid {CPU-GPU} Platforms},
+  booktitle = {6th Workshop on Irregular Applications: Architecture and Algorithms (IA3@SC)},
+  pages     = {62--65},
+  year      = {2016},
+  doi       = {10.1109/IA3.2016.016}
+}
+
+@incollection{ortegaarranz2014apsp,
+  author    = {Ortega-Arranz, H{\'e}ctor and Torres, Yuri and Llanos, Diego R. and Gonz{\'a}lez-Escribano, Arturo},
+  title     = {The All-Pair Shortest-Path Problem in Shared-Memory Heterogeneous Systems},
+  booktitle = {High-Performance Computing on Complex Environments},
+  publisher = {Wiley},
+  pages     = {283--299},
+  year      = {2014},
+  doi       = {10.1002/9781118711897.ch15}
+}
+
+@article{blumofe1999workstealing,
+  author  = {Blumofe, Robert D. and Leiserson, Charles E.},
+  title   = {Scheduling Multithreaded Computations by Work Stealing},
+  journal = {Journal of the ACM},
+  volume  = {46},
+  number  = {5},
+  pages   = {720--748},
+  year    = {1999}
+}
+
+% Model-based partitioning (Ravi's group, UCD Heterogeneous Computing Lab)
+
+@article{lastovetsky2007fpm,
+  author  = {Lastovetsky, Alexey and Reddy, Ravi},
+  title   = {Data Partitioning with a Functional Performance Model of Heterogeneous Processors},
+  journal = {International Journal of High Performance Computing Applications},
+  volume  = {21},
+  number  = {1},
+  pages   = {76--90},
+  year    = {2007},
+  doi     = {10.1177/1094342006074864}
+}
+
+@article{zhong2015multigpu,
+  author  = {Zhong, Ziming and Rychkov, Vladimir and Lastovetsky, Alexey},
+  title   = {Data Partitioning on Multicore and Multi-{GPU} Platforms Using Functional Performance Models},
+  journal = {IEEE Transactions on Computers},
+  volume  = {64},
+  number  = {9},
+  pages   = {2506--2518},
+  year    = {2015},
+  doi     = {10.1109/TC.2014.2375202}
+}
+
+@article{khaleghzadeh2018partitioning,
+  author  = {Khaleghzadeh, Hamidreza and Reddy, Ravi and Lastovetsky, Alexey},
+  title   = {A Novel Data-Partitioning Algorithm for Performance Optimization of Data-Parallel Applications on Heterogeneous {HPC} Platforms},
+  journal = {IEEE Transactions on Parallel and Distributed Systems},
+  volume  = {29},
+  number  = {10},
+  pages   = {2176--2190},
+  year    = {2018},
+  doi     = {10.1109/TPDS.2018.2827055}
+}
+
+% =====================================================================
+% Added 2 November 2026 from Google Scholar citation searches
+% (papers citing Davidson 2014, ADDS 2021, TOTEM 2012 and HyGraph 2016,
+% plus Ravi's recent publications). Author names, venues and pages from
+% Scholar's BibTeX export; DOIs from the publisher links Scholar gives.
+% =====================================================================
+
+% --- Recent CPU and GPU SSSP (Section 3) ---
+
+@inproceedings{dantonio2025wasp,
+  author    = {D'Antonio, Marco and Mai, Thai Son and Tsigas, Philippas and Vandierendonck, Hans},
+  title     = {Wasp: Efficient Asynchronous Single-Source Shortest Path on Multicore Systems via Work Stealing},
+  booktitle = {Proceedings of the International Conference for High Performance Computing, Networking, Storage and Analysis (SC)},
+  pages     = {2109--2125},
+  year      = {2025},
+  doi       = {10.1145/3712285.3759872}
+}
+
+@inproceedings{hassan2024decreasing,
+  author       = {Hassan, Rakibul and Arifuzzaman, Shaikh},
+  title        = {An efficient multi-core parallel implementation of {SSSP} algorithm with decreasing delta-stepping},
+  booktitle    = {2024 IEEE High Performance Extreme Computing Conference (HPEC)},
+  pages        = {1--7},
+  year         = {2024},
+  organization = {IEEE}
+}
+
+@inproceedings{zhang2023bucket,
+  author    = {Zhang, Yuan and Cao, Huawei and Zhang, Jie and Sun, Yiming and Dun, Ming and Huang, Junying and An, Xuejun and Ye, Xiaochun},
+  title     = {A bucket-aware asynchronous single-source shortest path algorithm on {GPU}},
+  booktitle = {Proceedings of the 52nd International Conference on Parallel Processing Workshops (ICPP Workshops)},
+  pages     = {50--60},
+  year      = {2023},
+  doi       = {10.1145/3605731.3605746}
+}
+
+% --- Hybrid CPU-GPU graph processing (Section 4) ---
+
+@inproceedings{aasawat2018howwell,
+  author       = {Aasawat, Tanuj Kr and Reza, Tahsin and Ripeanu, Matei},
+  title        = {How well do {CPU}, {GPU} and hybrid graph processing frameworks perform?},
+  booktitle    = {2018 IEEE International Parallel and Distributed Processing Symposium Workshops (IPDPSW)},
+  pages        = {458--466},
+  year         = {2018},
+  organization = {IEEE}
+}
+
+@article{cui2024cggraph,
+  author    = {Cui, Pengjie and Liu, Haotian and Tang, Bo and Yuan, Ye},
+  title     = {{CGgraph}: An ultra-fast graph processing system on modern commodity {CPU-GPU} co-processor},
+  journal   = {Proceedings of the VLDB Endowment},
+  volume    = {17},
+  number    = {6},
+  pages     = {1405--1417},
+  year      = {2024},
+  publisher = {VLDB Endowment}
+}
+
+@misc{mishra2020hybridbc,
+  author       = {Mishra, Ashirbad and Vadhiyar, Sathish and Nasre, Rupesh and Pingali, Keshav},
+  title        = {A fine-grained hybrid {CPU-GPU} algorithm for betweenness centrality computations},
+  howpublished = {arXiv:2008.05718},
+  year         = {2020}
+}
+
+% --- Model-based partitioning, Ravi's group (Section 4.3) ---
+% Ravi published as "Reddy, Ravi" in the earlier entries above and as
+% "Manumachu, Ravi Reddy" here; both are as printed on the papers.
+
+@article{khaleghzadeh2019hierarchical,
+  author    = {Khaleghzadeh, Hamidreza and Manumachu, Ravi Reddy and Lastovetsky, Alexey},
+  title     = {A hierarchical data-partitioning algorithm for performance optimization of data-parallel applications on heterogeneous multi-accelerator {NUMA} nodes},
+  journal   = {IEEE Access},
+  volume    = {8},
+  pages     = {7861--7876},
+  year      = {2019},
+  publisher = {IEEE}
+}
+
+@article{farrelly2024openh,
+  author    = {Farrelly, Simon and Manumachu, Ravi Reddy and Lastovetsky, Alexey},
+  title     = {{OpenH}: A novel programming model and {API} for developing portable parallel programs on heterogeneous hybrid servers},
+  journal   = {IEEE Access},
+  volume    = {12},
+  pages     = {23666--23694},
+  year      = {2024},
+  publisher = {IEEE}
+}

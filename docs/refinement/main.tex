@@ -1,0 +1,77 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt}
+
+\title{COMP30170 Project Refinement\\[4pt]\large P041: Partitioning for Performance}
+\author{Shane Whelan}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Project Details}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\textbf{Project title} & Partitioning for Performance: A Study of Work Distribution Strategies for Parallel Single-Source Shortest Path (SSSP) on CPU-GPU Heterogeneous Servers \\[4pt]
+\textbf{Project code} & P041 \\[4pt]
+\textbf{Project topic} & Heterogeneous parallel computing, software engineering \\[4pt]
+\textbf{Project supervisor} & Ravi Reddy Manumachu \\[4pt]
+\textbf{Number of students} & 1 (individual project) \\
+\end{tabularx}
+
+\section{Project Specification}
+
+The project will build a parallel single-source shortest path (SSSP) implementation that uses the CPU and GPU of a heterogeneous server at the same time, and study how work should be divided between them.
+
+SSSP finds the shortest paths from one source vertex to every other vertex in a graph. Dijkstra's algorithm is the best-known sequential solution, while delta-stepping and radius-stepping are the two most widely studied parallel algorithms. Heterogeneous servers with multicore CPUs and multiple GPUs rank highly on both the TOP500 and Green500 lists, yet existing SSSP implementations target either the CPU or the GPU, rarely both together.
+
+The project starts with a literature review of work distribution strategies for parallel SSSP on CPU-GPU platforms, covering node-based, edge-based and work-stealing approaches and how the best choice depends on graph structure and algorithm. It then implements delta-stepping or radius-stepping on each processor type and combines them into a single heterogeneous implementation.
+
+\section{Deliverables}
+
+\subsection{Mandatory Deliverables (70\%)}
+\begin{enumerate}
+  \item A comprehensive literature review of work distribution strategies for parallel SSSP on CPU-GPU heterogeneous servers.
+  \item A C/C++ implementation of the delta-stepping or radius-stepping algorithm for Intel CPU processors, either reusing a well-known implementation or written from scratch.
+  \item A CUDA implementation of the same algorithm for Nvidia GPU processors, either reusing a well-known implementation or written from scratch.
+  \item An implementation of one work distribution strategy that uses both CPU and GPU processors effectively.
+\end{enumerate}
+
+\subsection{Discretionary Deliverables (20\%)}
+\begin{enumerate}
+  \item A heterogeneous parallel implementation of SSSP that uses both CPU and GPU processors by partitioning the edges of the input graph between them according to a specific criterion, such as the processing speed of each processor measured in edges per second. The partitioning approach may be refined as the implementation develops.
+\end{enumerate}
+
+\subsection{Exceptional Deliverables (10\%)}
+\begin{enumerate}
+  \item An implementation of a suite of work distribution strategies, with a summary of the findings.
+\end{enumerate}
+
+\section{Data and Tools}
+
+\begin{itemize}
+  \item \textbf{Languages and libraries:} C/C++, OpenMP for the multicore CPU implementation, CUDA for the Nvidia GPU implementation.
+  \item \textbf{Platform:} Unix/Linux on the UCD heterogeneous server \texttt{hclserver2040max.ucd.ie}, accessed through the UCD VPN.
+  \item \textbf{Data:} benchmark input graphs
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{lesnikov2016}
+D.~V. Lesnikov and M.~Chernoskutov,
+``Performance analysis of delta-stepping algorithm on CPU and GPU,'' 2016.
+
+\bibitem{heldens2016}
+S.~Heldens, A.~L. Varbanescu and A.~Iosup,
+``Dynamic load balancing for high-performance graph processing on hybrid CPU-GPU platforms,''
+in \emph{6th Workshop on Irregular Applications: Architecture and Algorithms (IA3@SC)}, 2016.
+\end{thebibliography}
+
+\end{document}
