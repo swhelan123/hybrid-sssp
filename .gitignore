@@ -1,0 +1,44 @@
+# LaTeX
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+*.nav
+*.snm
+*.vrb
+docs/**/*.out
+*.pdf
+
+# C / C++ / CUDA
+build/
+bin/
+*.o
+*.obj
+*.a
+*.so
+*.ptx
+*.cubin
+*.fatbin
+*.exe
+a.out
+
+# Data
+data/*
+!data/README.md
+
+# Profiling
+*.nsys-rep
+*.ncu-rep
+*.qdrep
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
