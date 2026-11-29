@@ -1,0 +1,159 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{default}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\usepackage{pgfgantt}
+\usepackage{booktabs}
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
+
+\title{Partitioning for Performance}
+\subtitle{Work Distribution Strategies for Parallel SSSP on CPU-GPU Heterogeneous Servers\\[4pt]COMP30170 Interim Presentation (P041)}
+\author{Shane Whelan (23344406)}
+\institute{Supervisor: Dr Ravi Reddy Manumachu\\UCD School of Computer Science}
+\date{November 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{1. Project description}
+  \textbf{Problem.} Single-source shortest paths (SSSP): shortest distance from one vertex to every other vertex in a weighted graph. A core kernel in routing, network analysis and the GAP benchmark, and hard to parallelise.
+
+  \medskip
+  \textbf{Goal.} Use the CPU and the GPU of one server \emph{together} on a single SSSP run, and measure when that beats the best single device.
+
+  \medskip
+  \textbf{Deliverables}
+  \begin{itemize}
+    \item \textbf{Mandatory (70\%):} literature review; $\Delta$-stepping on the CPU (C/C++); the same algorithm on the GPU (CUDA); one strategy using CPU and GPU together
+    \item \textbf{Discretionary (20\%, agreed Oct 2026):} partition the graph's edges between CPU and GPU by each device's measured speed in edges per second
+    \item \textbf{Exceptional (10\%):} a suite of work distribution strategies, compared
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{2. Background and the CS problem}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{$\Delta$-stepping} (Meyer and Sanders, 2003)
+      \begin{itemize}
+        \item Buckets of width $\Delta$; a whole bucket is relaxed in parallel
+        \item Small $\Delta$ is close to Dijkstra, large $\Delta$ close to Bellman-Ford
+        \item Mature CPU and GPU implementations exist, so chosen over radius-stepping
+      \end{itemize}
+      \medskip
+      \textbf{The devices are complementary}
+      \begin{itemize}
+        \item GPU wins with large frontiers (social, Kronecker graphs)
+        \item CPU wins with small frontiers (road networks)
+        \item Best $\Delta$ differs about 10$\times$ between them
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{The gap}
+      \begin{itemize}
+        \item Hybrid frameworks (TOTEM, HyGraph, CGgraph) are general purpose, tested mainly on BFS and PageRank
+        \item One benchmark found hybrid SSSP \emph{slower} than CPU-only
+        \item Performance-model partitioning (Lastovetsky and Reddy) is proven on dense workloads, untested on graphs
+      \end{itemize}
+      \medskip
+      \alert{No published work splits a single SSSP run between CPU and GPU by measured device speed.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{2. Approach}
+  \begin{enumerate}
+    \item \textbf{CPU:} GAP Benchmark Suite $\Delta$-stepping (C++/OpenMP), instrumented per phase
+    \item \textbf{GPU:} CUDA, in two stages: frontier Bellman-Ford with atomic min, then Near-Far ordering (Davidson et al., 2014)
+    \item \textbf{Speed:} edges relaxed per second over several iterations of the main loop, per device
+    \item \textbf{Hybrid:} split vertices so that
+      \[ \frac{m_{\mathrm{CPU}}}{m_{\mathrm{GPU}}} = \frac{s_{\mathrm{CPU}}}{s_{\mathrm{GPU}}} \]
+      each device runs $\Delta$-stepping on its part; cross-partition updates are exchanged over PCIe at the end of each phase
+  \end{enumerate}
+  \medskip
+  \textbf{Evaluation:} Kronecker, uniform random and road graphs (GAP, SuiteSparse, DIMACS); 64 sources per graph; every run verified against Dijkstra; all times include CPU-GPU transfers.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{3. Project management plan}
+  \centering
+  \resizebox{0.95\textwidth}{!}{%
+  \begin{ganttchart}[
+      time slot format=isodate,
+      time slot unit=day,
+      x unit=0.05cm,
+      y unit chart=0.45cm,
+      y unit title=0.5cm,
+      title label font=\scriptsize,
+      bar label font=\scriptsize,
+      group label font=\scriptsize\bfseries,
+      milestone label font=\scriptsize\itshape,
+      bar height=0.55,
+      group height=0.3,
+      milestone height=0.55,
+      bar/.append style={fill=blue!45},
+      group/.append style={fill=black},
+      milestone/.append style={fill=red!70},
+      milestone left shift=-3,
+      milestone right shift=3,
+      today=2026-11-25,
+      today rule/.style={draw=red, dashed, thick}
+    ]{2026-09-01}{2027-04-30}
+    \gantttitlecalendar{year, month=shortname} \\
+    \ganttbar[bar/.append style={fill=gray!40}]{Review, server access, lit.\ review}{2026-09-29}{2026-11-05} \\
+    \ganttmilestone{M1 Interim report}{2026-11-27} \\
+    \ganttbar{CPU baseline, graph pipeline}{2026-11-23}{2026-12-07} \\
+    \ganttbar[bar/.append style={fill=blue!15}]{Examinations}{2026-12-08}{2026-12-19} \\
+    \ganttbar{GPU baseline}{2026-12-20}{2027-01-10} \\
+    \ganttmilestone{M2 Baselines verified}{2027-01-10} \\
+    \ganttbar{GPU Near-Far, speed harness}{2027-01-11}{2027-02-13} \\
+    \ganttbar{Hybrid partitioning}{2027-02-08}{2027-03-14} \\
+    \ganttmilestone{M3 Hybrid verified}{2027-03-14} \\
+    \ganttbar[bar/.append style={fill=blue!20}]{Further strategies (exceptional)}{2027-03-01}{2027-03-21} \\
+    \ganttbar{Experiments and evaluation}{2027-03-01}{2027-04-04} \\
+    \ganttbar{Final report and presentation}{2027-03-15}{2027-04-23} \\
+    \ganttmilestone{M4 Final submission}{2027-04-23}
+  \end{ganttchart}%
+  }
+
+  \medskip
+  \small Hybrid work depends on both baselines, so GPU work goes first. The exceptional work is cut back if M3 slips, keeping three weeks for experiments.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{4. Progress and challenges}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Done}
+      \begin{itemize}
+        \item Deliverables agreed with supervisor (Oct)
+        \item Server access over UCD CS VPN (Oct)
+        \item Literature review, $\sim$25 papers (Nov)
+        \item $\Delta$-stepping chosen and speed-estimation method agreed with supervisor
+        \item Server: 2$\times$ Xeon Gold 6338 (64 cores), 2$\times$ A40, CUDA 12.3
+        \item CPU (GAP) and first GPU (Near-Far, CUDA) baselines running and verified on 4 graphs, incl.\ USA road (24M vertices)
+        \item GPU 2$\times$ faster on uniform random, 2--4$\times$ slower on Kronecker and road: next step is warp-per-vertex
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Challenges}
+      \begin{itemize}
+        \item CUDA is new to me: staged GPU plan, scheduled early
+        \item Device speed depends on graph structure, an open problem, so a single estimate is rough
+        \item Best $\Delta$ differs between devices (32$\times$ on road), but buckets must agree
+        \item Thousands of PCIe syncs on road graphs
+        \item GPU memory caps the GPU's share
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

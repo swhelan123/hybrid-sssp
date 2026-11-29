@@ -1,0 +1,365 @@
+\documentclass[]{UCD_CS_FYP_Report}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{pgfgantt}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+}
+\lstset{
+    mathescape=true,
+    basicstyle = \ttfamily
+}
+\usepackage[backend=biber,style=nature]{biblatex}
+\addbibresource{refs.bib}
+
+% Red placeholders for details still to be filled in. Search for \fillin
+% before submitting; the document should contain none.
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
+
+%%%%%%%%%%%%%%%%%%%%%%
+%%% Input project details
+
+\def\studentname{Shane Whelan}
+\def\studentid{23344406}
+\def\projecttitle{{\LARGE Partitioning for Performance: A Study of Work Distribution Strategies for Parallel Single-Source Shortest Path (SSSP) on CPU-GPU Heterogeneous Servers}}
+\def\supervisorname{Dr Ravi Reddy Manumachu}
+
+
+\begin{document}
+\maketitle
+
+%%%%%%%%%%%%%%%%%%%%%%
+%%% Table of Content
+
+\tableofcontents
+
+%%%%%%%%%%%%%%%%%%%%%%
+%%% Abstract
+\abstract
+Parallel single-source shortest path (SSSP) implementations exist for multicore CPUs and for GPUs, but almost none use both processors on the same computation. The literature suggests the two are complementary: the GPU is fastest when many vertices are active at once, while the CPU copes better with the small frontiers typical of high-diameter graphs such as road networks. This project builds parallel $\Delta$-stepping implementations for the CPU and the GPU, then a heterogeneous implementation that partitions the graph's edges between the two in proportion to their measured speeds in edges per second. It will evaluate, on graphs of different structure and with all CPU-GPU transfer costs included, when hybrid execution beats the best single device. This report gives the specification, related work, data, planned approach, progress and work plan.
+
+%%%%%%%%
+\chapter{Project Specification}
+\label{ch:spec}
+
+The project was proposed and is supervised by Dr Ravi Reddy Manumachu (UCD Heterogeneous Computing Laboratory). Its deliverables are divided into mandatory (70\%), discretionary (20\%) and exceptional (10\%) categories, against which progress will be judged. The mandatory and exceptional deliverables are those of the original project brief; the discretionary deliverable was agreed with the supervisor, since the brief did not include one.
+
+\section*{Mandatory deliverables}
+\begin{enumerate}
+  \item A comprehensive literature review of work distribution strategies for parallel SSSP on CPU-GPU heterogeneous servers.
+  \item A C/C++ implementation of the $\Delta$-stepping or radius-stepping algorithm for Intel CPU processors, either reusing a well-known implementation or written from scratch.
+  \item An implementation of the same algorithm for Nvidia GPU processors, either reusing a well-known implementation or written in CUDA.
+  \item An implementation of one work distribution strategy that uses both CPU and GPU processors effectively.
+\end{enumerate}
+
+\section*{Discretionary deliverable}
+A heterogeneous parallel implementation of SSSP that uses both the CPU and the GPU by partitioning the edges of the input graph between them according to a specific criterion, such as the processing speed of each processor measured in edges per second. This was agreed with the supervisor in October 2026 \cite{manumachu2026email}, who noted that it is an initial specification and that the partitioning approach can be refined as the implementation develops.
+
+\section*{Exceptional deliverable}
+An implementation of a suite of work distribution strategies, with a summary of the findings.
+
+\section*{How the deliverables relate}
+Mandatory deliverable 4 and the discretionary deliverable both use the CPU and GPU together, so this report separates them as follows. Mandatory deliverable 4 is met by a working heterogeneous implementation in which the share of the graph given to each device is a fixed parameter. The discretionary deliverable adds the measurement of each device's speed and the automatic choice of the split from those speeds. The exceptional deliverable adds further strategies, such as re-partitioning during the run, and compares them (Section~\ref{sec:extension}).
+
+
+%%%%%%%%
+\chapter{Introduction}
+\label{ch:intro}
+
+The single-source shortest path (SSSP) problem asks for the minimum-weight path from a source vertex $s$ to every other vertex in a weighted graph $G=(V,E)$ with $n=|V|$ vertices and $m=|E|$ edges. This project considers non-negative edge weights on a single shared-memory server with multicore CPUs and a GPU. It builds a parallel SSSP implementation for each device, combines them into a heterogeneous implementation that splits the graph's edges between the two according to how fast each processes edges, and measures when the combination beats the faster device on its own.
+
+SSSP is a building block for routing, network analysis and algorithms such as betweenness centrality, and one of the six kernels of the GAP Benchmark Suite \cite{beamer2015gap}. It is hard to parallelise: Dijkstra's algorithm \cite{dijkstra1959} is efficient but processes one vertex at a time, while fully parallel methods such as Bellman-Ford do far more work. Practical algorithms such as $\Delta$-stepping \cite{meyer2003delta} trade extra work for parallelism, and the right trade-off depends on both the graph and the hardware.
+
+Heterogeneous servers are now standard in high-performance computing, yet most graph software uses one processor type at a time and leaves the other idle. The literature in Chapter~\ref{ch:related} suggests the two are good at different parts of an SSSP run: GPUs when the active frontier is large \cite{davidson2014sssp,zhang2023bucket}, CPUs when it is small or work must be prioritised finely \cite{dantonio2025wasp}. Hybrid frameworks have shown large gains for BFS and PageRank \cite{gharaibeh2012totem,heldens2016hygraph,cui2024cggraph}, but one benchmark found hybrid SSSP slower than CPU-only execution \cite{aasawat2018howwell}, and no published work splits a single SSSP computation between CPU and GPU by measured device speed. This project fills that gap with a purpose-built implementation and a careful measurement of where it helps and where it does not.
+
+The rest of the report covers related work (Chapter~\ref{ch:related}), test data (Chapter~\ref{ch:data}), the planned approach (Chapter~\ref{ch:approach}), progress and challenges (Chapter~\ref{ch:progress}), and the work and evaluation plan (Chapter~\ref{ch:plan}).
+
+%%%%%%%%
+\chapter{Related Work and Ideas}
+\label{ch:related}
+
+This chapter reviews the work needed to build a heterogeneous SSSP implementation. Its scope is SSSP with non-negative edge weights on a single shared-memory node with CPUs and GPUs; distributed multi-node SSSP and dynamic graphs are out of scope. Section~\ref{sec:algorithms} reviews the sequential and parallel SSSP algorithms the project builds on. Section~\ref{sec:single} reviews SSSP on CPUs and on GPUs separately, to show what each processor type does well. Section~\ref{sec:hybrid}, the core of the review, covers strategies for distributing graph work across CPUs and GPUs: static partitioning, dynamic load balancing and model-based partitioning. Section~\ref{sec:gap} draws the findings together and identifies the gap this project addresses.
+
+\section{Sequential and Parallel SSSP Algorithms}
+\label{sec:algorithms}
+
+Sequential SSSP algorithms maintain a tentative distance for every vertex and improve it by \emph{relaxing} edges: for an edge $(v,w)$ with weight $c(v,w)$, the tentative distance of $w$ becomes the smaller of its current value and $\mathrm{tent}(v)+c(v,w)$. Dijkstra's algorithm \cite{dijkstra1959} settles one vertex at a time, always the closest unsettled one, and runs in $O(m + n\log n)$ time. It is work-efficient but exposes almost no parallelism. Bellman-Ford relaxes every edge repeatedly until nothing changes; each round is trivially parallel, but the total work is $O(nm)$ in the worst case.
+
+$\Delta$-stepping \cite{meyer2003delta} sits between the two. Vertices are kept in buckets of width $\Delta$ by tentative distance, and all vertices in the first non-empty bucket are processed together: their \emph{light} edges (weight at most $\Delta$) are relaxed repeatedly until the bucket stays empty, and their \emph{heavy} edges are then relaxed once. Parallelism comes from processing a whole bucket at once, at the cost of some vertices being processed more than once. $\Delta$ controls the trade-off: a small $\Delta$ behaves like Dijkstra's algorithm and a large one like Bellman-Ford. Meyer and Sanders prove near-linear work for $\Delta=\Theta(1/d)$ on graphs with maximum degree $d$, but only for independent random edge weights. Real graphs such as road and social networks do not satisfy this, so their analysis gives no guidance on choosing $\Delta$ in practice. As the following sections show, every implementation reviewed has had to solve that problem for itself.
+
+Radius-stepping \cite{blelloch2016radius} removes $\Delta$-stepping's main theoretical weakness, that a single step can need $\Theta(n)$ substeps on a general graph, by growing the search radius by a variable amount per step and adding up to $O(n\rho)$ shortcut edges in preprocessing. This gives $O(m\log n)$ work and the best known work--depth trade-off for nearly-linear-work SSSP. However, it is mainly a theoretical result and requires preprocessing, and suitable CPU and GPU implementations to build on are hard to find. This project therefore uses $\Delta$-stepping, which needs no preprocessing and has established CPU and GPU implementations to build on and compare against.
+
+\section{SSSP on a Single Architecture}
+\label{sec:single}
+
+\subsection{Multicore CPUs}
+
+The GAP Benchmark Suite \cite{beamer2015gap} provides a reference $\Delta$-stepping implementation together with standard input graphs and output verifiers, and Julienne \cite{dhulipala2017julienne} shows that a work-efficient bucketing structure makes $\Delta$-stepping simple to express on a multicore CPU. Recent work targets the same weakness from two directions. Hassan and Arifuzzaman \cite{hassan2024decreasing} keep global buckets but shrink $\Delta$ during the run, while Wasp \cite{dantonio2025wasp} argues that coarse buckets cause redundant work and replaces them with per-thread priority queues and NUMA-aware work stealing. The evidence for the two is not equally strong. Hassan and Arifuzzaman report their 10--65$\times$ speedups against serial code, which says little about how they compare with other parallel methods, whereas Wasp's 2$\times$ mean speedup is measured against tuned state-of-the-art parallel implementations. Wasp is very recent and has not yet been reproduced independently. Taken together, these results show that CPUs handle fine-grained priority management well, and that memory placement matters on multi-socket servers.
+
+\subsection{GPUs}
+
+GPUs offer far more parallelism and memory bandwidth but suit graph traversal poorly: it does little arithmetic per byte, reads neighbours' distances from scattered addresses, and suffers load imbalance from skewed vertex degrees \cite{shi2018survey}. Davidson et al.\ \cite{davidson2014sssp} add that $\Delta$-stepping's dynamic buckets need parallel resizing and atomic updates, both expensive on a GPU. Of their three alternatives, Near-Far, which keeps only a near set and a single far pile, performed best. Their most informative result is why the closest match to $\Delta$-stepping lost: their ten-bucket version saved the most work but spent 82\% of its runtime reorganising buckets. On a GPU, the cost of maintaining priority order can outweigh the work it saves. On high-diameter road networks, none of their GPU methods beat serial Dijkstra, because only 100--200 vertices were active per iteration. Their absolute speedups should be read with care, since the GPU was a 2012-era GTX 680 and the serial baseline a 2-core CPU, but these two findings do not depend on the hardware.
+
+Later systems narrowed the gap without removing it. Gunrock \cite{wang2016gunrock} generalised the frontier-based approach into a GPU graph library, ADDS \cite{wang2021adds} makes $\Delta$-stepping asynchronous with multiple buckets and a $\Delta$ chosen at runtime, averaging 2.9$\times$ faster than Near-Far over 226 graphs, and Zhang et al.\ \cite{zhang2023bucket} outperform ADDS on most graphs tested. Yet road networks remain the weakest case. Zhang et al.'s GPU code was 10.3$\times$ faster on average than a state-of-the-art 26-core CPU implementation, but only 4.5$\times$ faster on a road network, its smallest margin, and ADDS stays ahead of it there. Across three generations of GPU methods, graphs that offer little parallelism remain the GPU's weakest case.
+
+Lesnikov and Chernoskutov \cite{lesnikov2016delta} compare one $\Delta$-stepping implementation on both devices and find that the best $\Delta$ is around 0.04--0.05 on the CPU but around 0.5 on the GPU, with the GPU far less sensitive to the choice. This agrees with Davidson et al.'s need for a degree-based heuristic and with ADDS's move to runtime selection: a single fixed $\Delta$ does not suit both processors. The study has clear limits, however. It uses only synthetic graphs, assigns one GPU thread per vertex, and leaves out the time taken to move data to and from the GPU, which the authors acknowledge would lower their GPU results.
+
+The single-device literature therefore suggests a natural division of labour. The GPU is strongest when the active frontier is large, and the CPU when it is small or when work must be prioritised finely, which is the situation in which the GPU methods above struggle.
+
+\section{Work Distribution on CPU-GPU Heterogeneous Platforms}
+\label{sec:hybrid}
+
+\subsection{Static Partitioning}
+
+TOTEM \cite{gharaibeh2012totem} models a hybrid node as two processors with speeds measured in edges per second, joined by a PCIe link, running bulk synchronous rounds of computation and communication. Its experiments established two findings that later work repeats. First, communication can be made small by aggregating messages on boundary edges, so computation dominates. Second, the GPU processes its share so much faster that the CPU's partition becomes the bottleneck. The extended version \cite{gharaibeh2013hybrid} concludes that partitioning should shape the CPU's workload to suit it, for example by placing high-degree vertices on the CPU, rather than minimise communication. These results come from BFS and PageRank on a single 3\,GB GPU, and it is not clear that they carry over to SSSP.
+
+The evidence suggests they do not. In a benchmark of CPU, GPU and hybrid frameworks, Aasawat et al.\ \cite{aasawat2018howwell} found that replacing a CPU socket with a GPU made Totem faster for PageRank and BFS but \emph{slower} for SSSP; only with two sockets and two GPUs did hybrid SSSP beat CPU-only execution, by 1.3$\times$. A likely reason is that SSSP's active work changes from round to round and depends on priority order, so a split fixed before the run is soon out of balance. Static, general-purpose partitioning that works for traversal algorithms does not transfer to SSSP.
+
+\subsection{Dynamic Load Balancing and Work Stealing}
+
+Dynamic approaches reassign work during execution. Work stealing has strong theoretical foundations \cite{blumofe1999workstealing} and underpins both Wasp on the CPU and the shortest-path study of Ortega-Arranz et al.\ \cite{ortegaarranz2014apsp}, who found it more robust to the input graph than an equal split between CPUs and GPUs. HyGraph \cite{heldens2016hygraph} applies dynamic scheduling to hybrid graph processing: it replicates vertex state on both devices, splits the graph into blocks taken from opposite ends of a shared worklist, and overlaps CPU-GPU transfers with computation. It was up to 9.2$\times$ faster than CPU-only and 1.5$\times$ faster than GPU-only execution, and its experiments show why static splits fail: a fixed split matched the model for PageRank, where work per iteration is constant, but not for BFS, where it varies. HyGraph is, however, a four-page workshop paper with preliminary results, SSSP appears in a single figure, and all experiments use one Kepler-era GPU. CGgraph \cite{cui2024cggraph}, the most recent hybrid system reviewed, allocates tasks on demand and outperforms seven existing systems by up to an order of magnitude, but like HyGraph it is a general-purpose framework not tuned to SSSP.
+
+A different form of dynamic distribution switches device over time rather than splitting the graph. Hong et al.\ \cite{hong2011hybrid} choose sequential, multicore or GPU execution separately for each BFS level, and Davidson et al.\ propose the same for SSSP as future work. This fits the division of labour suggested in Section~\ref{sec:single}, since the frontier is small at the start and end of an SSSP run.
+
+The closest work to this project is Mishra et al.\ \cite{mishra2020hybridbc}, who split a single betweenness centrality computation between CPU and GPU, compute border-vertex distances independently on each device, and reconcile them iteratively, improving on a BSP-based hybrid by 80\%. Their split is static and depends on the graph having few border vertices, the paper is an unreviewed preprint, and the authors list partitioning by measured CPU-GPU performance as future work. Across the papers in this section, the evidence agrees that dynamic distribution outperforms static distribution whenever the work per round varies, and SSSP is such a case.
+
+\subsection{Model-Based Partitioning}
+
+The models used by TOTEM and HyGraph treat each device's speed as a constant, so the best split is the one that makes both devices finish together. Lastovetsky and Reddy \cite{lastovetsky2007fpm} argue that a single speed value is only accurate near the problem size at which it was measured. Their functional performance model (FPM) represents each processor's speed as a function of problem size and partitions work optimally under that model. In their matrix multiplication experiments, FPM partitioning was up to about eight times faster than partitioning with speeds measured at small problem sizes. The effect is directly relevant to a CPU-GPU node, where the GPU's memory is much smaller than the CPU's and its relative speed changes sharply as a partition approaches that limit. Zhong et al.\ \cite{zhong2015multigpu} apply FPMs to multicore and multi-GPU nodes, accounting for resource contention, limited GPU memory and PCIe bandwidth, and Khaleghzadeh et al.\ \cite{khaleghzadeh2018partitioning,khaleghzadeh2019hierarchical} extend the approach to speed functions of any shape and to multi-accelerator nodes. Their finding that the optimal distribution does not necessarily balance execution time directly contradicts the equal-finish-time assumption behind HyGraph's model. The same group's OpenH \cite{farrelly2024openh} provides a programming model for exactly this class of server.
+
+This line of work has the strongest theoretical and experimental basis of the partitioning approaches reviewed, but its evidence comes entirely from regular workloads such as matrix multiplication and FFT, where every element costs the same. Graph workloads are irregular, their active region changes during an SSSP run, and speed functions are expensive to build. For graphs, a device's speed depends on the structure of the graph as well as its size, which is hard to capture with graph-theoretic parameters and remains an open problem in heterogeneous computing \cite{manumachu2026email}. Whether FPM-based partitioning works for SSSP has not been tested.
+
+\section{Conclusion and Research Gap}
+\label{sec:gap}
+
+The literature points in a consistent direction. On a single device, $\Delta$-stepping is the common basis for parallel SSSP, but the GPU performs best when the active frontier is large and the CPU handles fine-grained prioritisation better, while no fixed $\Delta$ suits both. On hybrid nodes, splitting graph work between CPU and GPU has produced real gains for BFS and PageRank, the CPU tends to become the bottleneck, and dynamic or model-based distribution outperforms static splits when the workload varies. Much of this evidence is weaker than it first appears: several key results come from workshop papers, preprints or GPUs a decade old, and the most direct CPU-GPU comparison of $\Delta$-stepping excludes transfer costs.
+
+Three gaps remain. The hybrid systems reviewed are general frameworks evaluated mainly on BFS and PageRank, and the one benchmark of hybrid SSSP found it could be slower than CPU-only execution. The heterogeneous shortest-path work either assigns whole SSSP runs to devices or uses a static split for a different algorithm. And the performance models with the strongest evidence for heterogeneous partitioning have not been applied to irregular graph workloads.
+
+To the best of our knowledge, no existing work partitions a single parallel SSSP computation, such as $\Delta$-stepping, across CPUs and GPUs according to measured device performance. This project addresses that gap. Unlike the CPU-GPU comparison of $\Delta$-stepping by Lesnikov and Chernoskutov \cite{lesnikov2016delta}, which left out the time taken to copy data to and from the GPU, all measurements in this project will include CPU-GPU transfer time.
+
+
+%%%%%%%%
+\chapter{Data Considerations}
+\label{ch:data}
+
+The data are input graphs: vertices and weighted, directed edges, with no personal or user data involved. Graph choice matters because the relative speed of CPU and GPU depends strongly on graph structure (Section~\ref{sec:single}), so the test set covers the cases where each device should win.
+
+\section{Graph classes and sources}
+
+Two properties drive SSSP performance: \emph{diameter}, which sets the number of $\Delta$-stepping phases and so the number of synchronisation points, and the \emph{degree distribution}, which sets how evenly work spreads across threads. The test set contains low-diameter, skewed-degree graphs (social networks and Kronecker graphs), where each phase has a very large frontier and the GPU should win; high-diameter, low-degree road networks, which need thousands of small phases and are the GPU's weakest case in every study reviewed \cite{davidson2014sssp,zhang2023bucket}; and uniform random graphs as a control between the two.
+
+All graphs are public or generated. The GAP Benchmark Suite \cite{beamer2015gap} generates Kronecker and uniform random graphs of any size with integer weights, which gives exact control over size for measuring how device speed changes with partition size. Real graphs come from the SuiteSparse Matrix Collection (which hosts the five GAP benchmark graphs), the 9th DIMACS Challenge road networks, which have real travel-distance weights and range from New York City (264,000 vertices) to the full USA (24 million), and Stanford SNAP social graphs such as LiveJournal and Orkut. The 13 graphs used to evaluate Wasp \cite{dantonio2025wasp} are published with stable identifiers, allowing comparison with its CPU results. The DIMACS download site was offline in November 2026, so the full USA road network is taken from its SuiteSparse copy (GAP-road), and smaller road networks will be sourced the same way.
+
+\section{Size, format and correctness}
+
+Graphs are stored in compressed sparse row (CSR) form with 32-bit identifiers and weights, needing about $4(n+2m)$ bytes: about 2\,GB for a Kronecker graph with $2^{24}$ vertices and 12\,GB for Twitter (1.5 billion edges). Each GPU on the server has 45\,GB, enough for every real graph in the set; only generated graphs of $2^{29}$ vertices or more (about 70\,GB) exceed it, and these are included deliberately, since on them the GPU can only take part through partitioning. Graphs are converted to the GAP weighted binary format, with self-loops and duplicate edges removed and weights for unweighted graphs drawn from a fixed seed so every run is reproducible. Every implementation is checked against a sequential Dijkstra reference on every graph, and runs that fail are excluded from the timings.
+
+%%%%%%%%
+\chapter{Outline of Approach}
+\label{ch:approach}
+
+The project builds three implementations in order, each the baseline for the next, sharing one graph format, verifier and timing method so their results compare directly.
+
+\section{Platform}
+
+Development uses the supervisor's server, \texttt{hclserver2040max.ucd.ie}, over the UCD VPN: Ubuntu 22.04, two Intel Xeon Gold 6338 CPUs (32 cores and 64 threads each, two NUMA nodes), 503\,GB of memory, and two NVIDIA A40 GPUs with 45\,GB each, with GCC 11.4 and CUDA 12.3. The project uses one GPU; both is future work. Since the CPUs span two NUMA nodes, threads will be pinned and memory placement recorded, as this matters on multi-socket servers \cite{dantonio2025wasp}. All code is in the GitHub repository \texttt{swhelan123/hybrid-sssp} with scripts to reproduce every experiment.
+
+\section{CPU and GPU implementations}
+
+The CPU baseline is the GAP suite's $\Delta$-stepping implementation \cite{beamer2015gap}, a well-tested C++ and OpenMP reference used as the baseline by much of the recent literature. Reusing it keeps the project's effort on the GPU and hybrid parts. It will be instrumented to record edges relaxed and time per phase.
+
+The GPU implementation is built in two stages. The first is a frontier-based Bellman-Ford kernel in CUDA, where each thread relaxes one frontier vertex's edges with an atomic minimum. It is simple and gives a working baseline early. The second adds Near-Far ordering \cite{davidson2014sssp}, a near set below the current distance threshold and a single far pile, which captures most of the work saving of full bucketing without its cost on a GPU. One thread per vertex and one warp per high-degree vertex will be compared, since the former is a known weakness of earlier work \cite{lesnikov2016delta}. Gunrock \cite{wang2016gunrock} serves as an external reference point.
+
+\section{Measuring device speed}
+
+Following the supervisor's advice \cite{manumachu2026email}, each device's speed $s$ is estimated as edges relaxed per second over several iterations of its main loop. This is rough, because work per iteration varies widely on irregular graphs, so the project will also record per-phase speeds over full runs and measure how speed changes with partition size, to see whether a single value suffices or a speed function in the style of functional performance models \cite{lastovetsky2007fpm} is needed.
+
+\section{Heterogeneous implementation}
+
+The graph's vertices are split into two contiguous ranges, one per device, each owning its vertices' outgoing edges, with the split chosen so that
+\[
+  \frac{m_{\mathrm{CPU}}}{m_{\mathrm{GPU}}} = \frac{s_{\mathrm{CPU}}}{s_{\mathrm{GPU}}},
+  \qquad m_{\mathrm{CPU}} + m_{\mathrm{GPU}} = m,
+\]
+subject to the GPU's share fitting in its memory. It is first built with the split as a fixed parameter, which meets mandatory deliverable 4 and lets the split be swept by hand; the speed-based split is then added for the discretionary deliverable. Each device runs $\Delta$-stepping on its partition in bulk synchronous phases, as in TOTEM \cite{gharaibeh2012totem}: relaxations that cross into the other partition are buffered, reduced to the minimum per target vertex and exchanged over PCIe at the end of each phase, after which both devices agree on the next bucket.
+
+Two questions will be settled by experiment. Since the best $\Delta$ differs between devices \cite{lesnikov2016delta} but bucket boundaries must agree, the options are a common $\Delta$ or a GPU that processes several CPU-sized buckets per phase. And the split may do better than contiguous ranges, for example by placing high-degree vertices on the CPU \cite{gharaibeh2013hybrid}.
+
+\section{Exceptional deliverable: a suite of strategies}
+\label{sec:extension}
+
+Static splits lose balance when work per round varies, as it does in SSSP \cite{aasawat2018howwell,heldens2016hygraph}. The exceptional deliverable adds two strategies and compares all of them on the same graphs: dynamic re-partitioning, which re-measures speeds during the run and moves vertex ranges when imbalance passes a threshold, and device switching, which hands the computation to the CPU when the frontier is too small for the GPU, as Hong et al.\ do for BFS \cite{hong2011hybrid}.
+
+\section{Metrics}
+
+Each implementation runs from the same 64 random non-zero-degree sources per graph, as the GAP benchmark specifies. The metrics are runtime including all transfers, throughput in millions of edges per second, speedup of the hybrid over the faster single device, and load imbalance, measured as each device's waiting time per phase.
+
+%%%%%%%%
+\chapter{Progress and Challenges}
+\label{ch:progress}
+
+\section{Progress to date}
+
+\begin{itemize}
+  \item \textbf{Project review and refinement (completed October 2026).} The project brief was reviewed with the supervisor, and the discretionary deliverable described in Chapter~\ref{ch:spec} was agreed by email on 28 October 2026.
+  \item \textbf{Platform access (completed October 2026).} An account on the supervisor's server was set up. SSH connections initially timed out from both eduroam and a home network; this was traced to the server being reachable only through the UCD Computer Science VPN, which was applied for and approved by late October.
+  \item \textbf{Literature review (completed November 2026).} Around 25 papers were collected and read, covering sequential and parallel SSSP, CPU and GPU implementations, hybrid graph frameworks and model-based partitioning. Structured reading notes record each paper's problem, approach, results, limitations and relevance. A draft review was sent to the supervisor on 5 November 2026 and forms Chapter~\ref{ch:related}.
+  \item \textbf{Algorithm choice (completed November 2026).} The supervisor's view was sought on $\Delta$-stepping against radius-stepping. Because radius-stepping lacks usable CPU and GPU implementations to build a hybrid from, $\Delta$-stepping was chosen. The supervisor also advised on estimating device speed from edges processed per iteration, which shapes Chapter~\ref{ch:approach}.
+  \item \textbf{Repository and data plan.} The GitHub repository \texttt{swhelan123/hybrid-sssp} holds all project material. Test graph sources and a starting test set have been identified (Chapter~\ref{ch:data}).
+  \item \textbf{Development environment (completed November 2026).} The server's hardware and toolchain were checked and recorded (Chapter~\ref{ch:approach}): two 32-core Xeon Gold 6338 CPUs, two NVIDIA A40 GPUs, GCC 11.4 and CUDA 12.3, with a 1.7\,TB scratch volume for graph files. Graph files are kept on the scratch volume, as the supervisor advised.
+  \item \textbf{CPU baseline (November 2026).} The GAP $\Delta$-stepping implementation was built on the server and run with 64 OpenMP threads pinned to cores.
+  \item \textbf{GPU baseline (started November 2026).} A first CUDA implementation was written ahead of schedule. It goes straight to Near-Far ordering \cite{davidson2014sssp}, skipping the planned Bellman-Ford stage, with one thread per frontier vertex. It plugs into the GAP harness, so it shares GAP's graph loading, source selection, timing and verifier with the CPU baseline. The graph is copied to the GPU once before timing starts; the timed run includes initialisation, every kernel and copying the distances back.
+  \item \textbf{First CPU and GPU comparison.} Both implementations were run on four graphs, including the full USA road network (Table~\ref{tab:base}). In the final runs, every distance from all 16 sources per graph and device passed GAP's verifier, which checks each one against a sequential reference.
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\caption{First CPU and GPU baseline results on the server: GAP $\Delta$-stepping on 64 threads and the Near-Far CUDA implementation on one A40, mean time per source at each device's best $\Delta$ found. Edges are undirected for the generated graphs and directed for the road network.}
+\label{tab:base}
+\begin{tabular}{lrrrrr}
+\toprule
+ & & & \multicolumn{2}{c}{Time in ms ($\Delta$)} & \\
+\cmidrule(lr){4-5}
+Graph & Vertices & Edges & CPU & GPU & GPU/CPU \\
+\midrule
+Kronecker, $2^{20}$ & 1.0M & 15.7M & 40.2 (64) & 89.5 (8)$^{*}$ & 2.2 \\
+Uniform random, $2^{20}$ & 1.0M & 16.8M & 32.7 (64) & 17.1 (16) & 0.5 \\
+Kronecker, $2^{23}$ & 8.4M & 129.3M & 137.6 (1)$^{*}$ & 453.0 (4)$^{*}$ & 3.3 \\
+USA road & 23.9M & 57.7M & 206.5 (25k) & 785.3 (800k) & 3.8 \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize $^{*}$Mean over 8 sources in a follow-up $\Delta$ sweep; all other entries are means over 16 verified sources.}
+\end{tabular}
+\end{table}
+
+The GPU is faster only on the uniform random graph, and slower by 2 to 4 times elsewhere. The pattern matches the known weaknesses of this first kernel. With one thread per vertex, the few very high-degree vertices of a Kronecker graph each occupy a single thread while the rest of the GPU waits, so the next step is to give high-degree vertices a whole warp, as planned in Chapter~\ref{ch:approach}. On the road network, every phase has a small frontier and ends with a host-device synchronisation, the weakness noted by Davidson et al.\ \cite{davidson2014sssp}. Two further results bear directly on the hybrid design. First, the best $\Delta$ differs widely between devices: 25,000 on the CPU against 800,000 on the GPU for the road network, a 32-fold gap, wider than the roughly ten-fold gap reported in the literature \cite{lesnikov2016delta}. Second, the best $\Delta$ also changes with graph size: on the CPU, $\Delta=64$ was best for the $2^{20}$ Kronecker graph but 2.4 times slower than $\Delta=1$ on the $2^{23}$ one, so $\Delta$ must be tuned per graph and device. Copying a graph to the GPU took 0.3 to 0.6\,s, longer than a single GPU run on each generated graph, so the hybrid evaluation must state whether this one-off cost is counted.
+
+\section{Challenges}
+
+\paragraph{Learning GPU programming.} CUDA is new to the author and is the largest schedule risk. It is managed by building the GPU code in stages, starting with a simple kernel, and scheduling it before the hybrid work so any delay shows early.
+
+\paragraph{Device speed depends on the graph.} Unlike dense workloads, a device's speed on a graph depends on its structure, an open problem \cite{manumachu2026email}, so a speed measured over a few iterations may not hold for the whole run. The project accepts a rough estimate and makes measuring how rough it is part of the evaluation.
+
+\paragraph{Different best $\Delta$ per device.} The best $\Delta$ differs by about ten times between CPU and GPU \cite{lesnikov2016delta}, but synchronised devices must share bucket boundaries, so one device will run with a suboptimal value.
+
+\paragraph{Synchronisation on high-diameter graphs.} Road networks need thousands of phases, each ending in a PCIe exchange. If that dominates, the hybrid may lose to the CPU alone; the evaluation is designed to show this if it happens.
+
+\paragraph{Lost time.} Server access took about three weeks to resolve. The time went into the literature review, but it delayed the start of implementation.
+
+%%%%%%%%
+\chapter{Project Workplan}
+\label{ch:plan}
+
+\section{Schedule}
+
+Figure~\ref{fig:gantt} shows the work plan from the start of the project to the final deadline on 23 April 2027. Completed work is shown in grey. The plan front-loads the single-device implementations, since the hybrid implementation depends on both and on the speed measurements taken from them. End-of-trimester examinations run from 8 to 19 December 2026, five in all, so that period is planned at reduced load. The CPU baseline and graph pipeline are scheduled before the examinations, and the GPU baseline over the break that follows, when there is time to learn CUDA without other deadlines.
+
+\begin{figure}[h]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{ganttchart}[
+    time slot format=isodate,
+    time slot unit=day,
+    x unit=0.05cm,
+    y unit chart=0.5cm,
+    y unit title=0.55cm,
+    vgrid={*{6}{draw=none}, dotted},
+    title label font=\scriptsize,
+    bar label font=\scriptsize,
+    group label font=\scriptsize\bfseries,
+    milestone label font=\scriptsize\itshape,
+    bar height=0.55,
+    group height=0.3,
+    milestone height=0.55,
+    bar/.append style={fill=blue!45},
+    group/.append style={fill=black},
+    milestone/.append style={fill=red!70},
+    milestone left shift=-3,
+    milestone right shift=3,
+    today=2026-11-25,
+    today label={\scriptsize Today},
+    today rule/.style={draw=red, dashed, thick}
+  ]{2026-09-01}{2027-04-30}
+  \gantttitlecalendar{year, month=shortname} \\
+  \ganttgroup{Foundations}{2026-09-29}{2026-11-27} \\
+  \ganttbar[bar/.append style={fill=gray!40}]{Project review and refinement}{2026-09-29}{2026-10-15} \\
+  \ganttbar[bar/.append style={fill=gray!40}]{Server and VPN access}{2026-10-09}{2026-10-28} \\
+  \ganttbar[bar/.append style={fill=gray!40}]{Literature review}{2026-10-05}{2026-11-05} \\
+  \ganttbar{Interim report and presentation}{2026-11-16}{2026-11-27} \\
+  \ganttmilestone{M1 Interim report}{2026-11-27} \\
+  \ganttgroup{Single-device baselines}{2026-11-23}{2027-02-13} \\
+  \ganttbar{CPU baseline (GAP $\Delta$-stepping)}{2026-11-23}{2026-12-07} \\
+  \ganttbar{Graph pipeline and verifier}{2026-11-30}{2026-12-07} \\
+  \ganttbar[bar/.append style={fill=blue!15}]{Examinations (reduced load)}{2026-12-08}{2026-12-19} \\
+  \ganttbar{GPU baseline (load balancing, full test set)}{2026-12-20}{2027-01-10} \\
+  \ganttmilestone{M2 Both baselines verified}{2027-01-10} \\
+  \ganttbar{GPU Near-Far and load balancing}{2027-01-11}{2027-02-13} \\
+  \ganttgroup{Heterogeneous implementation}{2027-01-25}{2027-03-21} \\
+  \ganttbar{Speed measurement harness}{2027-01-25}{2027-02-13} \\
+  \ganttbar{Hybrid with fixed split (mandatory 4)}{2027-02-08}{2027-02-28} \\
+  \ganttbar{Speed-proportional split (discretionary)}{2027-02-22}{2027-03-14} \\
+  \ganttmilestone{M3 Hybrid implementation verified}{2027-03-14} \\
+  \ganttbar[bar/.append style={fill=blue!20}]{Further strategies (exceptional)}{2027-03-01}{2027-03-21} \\
+  \ganttgroup{Evaluation and write-up}{2027-03-01}{2027-04-23} \\
+  \ganttbar{Experiments and evaluation}{2027-03-01}{2027-04-04} \\
+  \ganttbar{Final report}{2027-03-15}{2027-04-23} \\
+  \ganttbar{Final presentation}{2027-04-05}{2027-04-23} \\
+  \ganttmilestone{M4 Final submission}{2027-04-23}
+\end{ganttchart}%
+}
+\caption{Project work plan. Grey bars are completed; red diamonds are milestones; the dashed line marks the date of this report.}
+\label{fig:gantt}
+\end{figure}
+
+\section{Milestones}
+
+\begin{description}
+  \item[M1, 27 November 2026.] Interim report and presentation submitted.
+  \item[M2, 10 January 2027.] CPU and GPU baselines both run on the server and pass verification on the full test set. Per-phase edge counts and timings are recorded for both. This milestone completes the core single-device work and gives the speed data the hybrid implementation needs.
+  \item[M3, 14 March 2027.] The hybrid implementation runs on both devices, first with a fixed split (mandatory deliverable 4) and then with speed-proportional partitioning (discretionary deliverable), and passes verification on all test graphs.
+  \item[M4, 23 April 2027.] Final report and presentation submitted.
+\end{description}
+
+The ordering has two dependencies that matter. The hybrid implementation cannot start until both single-device implementations can report their speeds, so a delay in the GPU work moves M3 directly. To protect M3, the hybrid work will start from the simple GPU baseline if the Near-Far version is not ready by early February, and switch to it later. The further strategies for the exceptional deliverable are scheduled in parallel with the start of evaluation and will be cut back if M3 slips, so that at least three weeks remain for experiments before the report.
+
+\section{Evaluation plan}
+
+The evaluation is quantitative and compares the implementations against each other and against published work, on the graphs and metrics set out in Chapters~\ref{ch:data} and~\ref{ch:approach}. It is designed to answer four questions:
+
+\begin{enumerate}
+  \item How fast is each single-device implementation on each graph class, and how do the results compare with published figures for GAP, Near-Far and, where possible, Gunrock on comparable hardware?
+  \item How accurate is the speed estimate? For each graph, the speed measured over the first few iterations will be compared with the per-phase speeds over a full run, and with speeds measured at different partition sizes.
+  \item When does the hybrid implementation beat the faster single device, and by how much? The split ratio will also be swept by hand from all-CPU to all-GPU to find the best static split for each graph, which shows how close speed-proportional partitioning comes to the best achievable split.
+  \item Where does the time go? Runtime will be broken down into computation on each device, waiting time at synchronisation, and PCIe transfers, to explain the results of question 3.
+\end{enumerate}
+
+A negative result on some graph classes, such as the hybrid losing to the CPU on road networks, is expected and will be reported as a finding, together with the breakdown that explains it.
+
+
+%%%%%%%%
+\chapter{Summary and Conclusions}
+\label{ch:summary}
+
+No published work partitions a single parallel SSSP computation between CPU and GPU by measured device performance. The review shows the two devices have complementary strengths, and that hybrid frameworks that work for BFS and PageRank have not carried their gains over to SSSP, so a purpose-built implementation with an honest measurement of where it helps is a useful contribution whichever way the results fall.
+
+The deliverables are agreed, server access works, the literature review is complete, CPU and first GPU baselines run and pass verification on the server, including the full USA road network, and the key design choices are made: $\Delta$-stepping, GAP as the CPU baseline, a staged CUDA implementation, and speed-proportional edge partitioning with bulk synchronous exchange. The main risks are learning GPU programming and the reliability of a single speed estimate; the plan handles the first by starting the GPU work early and in stages, and makes the second part of the evaluation. The project raises no ethical concerns, since all data is public or generated and contains no personal information.
+
+
+%%%%%%%%%%%%%%%%%%%%%%
+%%% Acknowledgements
+\chapter*{Acknowledgements}
+I would like to thank my supervisor, Dr Ravi Reddy Manumachu, for proposing the project, for access to the server used in this work, and for his advice on algorithm choice and device speed estimation.
+
+
+%%%%%%%%%%%%%%%%%%%%%%
+%%% Bibliography
+\printbibliography
+
+\end{document}
