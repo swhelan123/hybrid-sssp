@@ -16,6 +16,7 @@ docs/
   notes/           Reading notes
   interim-report/  Interim report
   final-report/    Final report
+third_party/gapbs  GAP Benchmark Suite (git submodule): CPU baseline, graph loading, verifier
 src/
   common/          Graph loading, CSR format, timing, verification
   cpu/             CPU implementation (C/C++, OpenMP)
@@ -24,6 +25,17 @@ src/
 experiments/       Benchmark scripts and configurations
   results/         Results (CSV)
 data/              Benchmark graphs (not committed, see data/README.md)
+```
+
+## Building and running
+
+```bash
+git clone --recurse-submodules git@github.com:swhelan123/hybrid-sssp.git
+cd hybrid-sssp
+make               # bin/sssp (GAP CPU), bin/converter, bin/sssp_gpu (needs nvcc)
+make emu           # bin/sssp_emu: GPU code run serially on the CPU, for testing without a GPU
+bin/sssp_gpu -g 20 -n 4 -v      # any GAP flags work: -g/-u/-f graph, -d delta, -n trials, -v verify
+experiments/bench.sh            # CPU vs GPU baselines, results in experiments/results/<timestamp>/
 ```
 
 ## Platform
